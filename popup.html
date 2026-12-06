@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Vibe EQ</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <h1>Vibe EQ</h1>
+    <div class="row">
+      <button id="spin" class="text-btn" aria-pressed="false" title="The music circles your head">8D</button>
+      <button id="placeBtn" class="text-btn" aria-pressed="false" title="Choose where the sound comes from">360°</button>
+      <button id="reset" class="text-btn">Reset</button>
+    </div>
+    <button id="power" class="power" title="Turn the equalizer on or off" aria-pressed="true"><span></span></button>
+  </header>
+
+  <div class="screen">
+    <canvas id="viz"></canvas>
+    <div id="status" class="status"><span id="statusText"></span> <button id="reloadTab" class="text-btn" hidden>Reload tab</button></div>
+  </div>
+
+  <nav id="tabs" class="tabs"></nav>
+  <section id="presets" class="presets"></section>
+
+  <section id="bands" class="bands"></section>
+
+  <section id="place" class="place" hidden>
+    <div class="place-head">
+      <span class="cap">Position</span>
+      <button id="placeOn" class="power" title="Turn positioning on or off" aria-pressed="false"><span></span></button>
+      <button id="placeDone" class="text-btn">Done</button>
+    </div>
+    <div id="pad" class="pad">
+      <i class="ring"></i><i class="head"></i>
+      <small class="n">Front</small><small class="s">Back</small><small class="w">Left</small><small class="e">Right</small>
+      <button class="dot a" data-key="a">A</button>
+      <button class="dot b" data-key="b">B</button>
+    </div>
+    <div id="placeMode" class="seg">
+      <button data-mode="mix" title="The whole sound comes from one spot">One source</button>
+      <button data-mode="lr" title="Left and right channels become two separate spots">Left · Right</button>
+      <button data-mode="ms" title="The centre of the mix and the rest become two separate spots">Voice · Band</button>
+    </div>
+    <div id="placeMutes" class="mutes">
+      <button class="text-btn" data-key="muteA" aria-pressed="false" title="Silence source A"></button>
+      <button class="text-btn" data-key="muteB" aria-pressed="false" title="Silence source B"></button>
+    </div>
+    <p id="placeHint" class="hint"></p>
+  </section>
+
+  <section class="fx">
+    <label><span>Preamp</span><output id="preampOut"></output>
+      <input id="preamp" type="range" min="-12" max="12" step="0.5">
+    </label>
+    <label><span>Bass</span><output id="bassOut"></output>
+      <input id="bass" type="range" min="0" max="100" step="1">
+    </label>
+    <label><span>Reverb</span><output id="reverbOut"></output>
+      <input id="reverb" type="range" min="0" max="100" step="1">
+    </label>
+    <label><span>Speed</span><output id="speedOut"></output>
+      <input id="speed" type="range" min="0.5" max="1.5" step="0.05">
+    </label>
+  </section>
+
+  <section class="save">
+    <input id="saveName" type="text" maxlength="16" placeholder="Save current sound as…">
+    <button id="saveBtn" class="text-btn">Save</button>
+  </section>
+
+  <script src="popup.js"></script>
+</body>
+</html>
