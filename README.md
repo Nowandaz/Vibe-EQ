@@ -20,7 +20,7 @@ After you change or update the files, click the reload arrow on the extension's 
 
 Click the Vibe EQ icon in the toolbar while a tab is playing.
 
-- **Presets:** pick a tab (Tone, Genre, Mood, Space, FX), then tap a preset. Hover over one to see what it does.
+- **Presets:** pick a tab (Tone, Genre, Mood, Space, FX), then tap a preset. Each tab holds more than fits: scroll, or tap **More**. Hover over a preset to see what it does.
 - **Faders:** ten bands from 32 Hz to 16 kHz, each ±12 dB. Double-click a fader to set it back to 0.
 - **Bass:** boosts 40 to 120 Hz, the range you feel. This is stronger than the 32 and 64 faders.
 - **Preamp, Reverb, Speed:** overall level, room reverb, and playback speed (pitch follows speed).
@@ -59,7 +59,27 @@ The pad is a top-down view of your head. Drag a dot around the ring to place a s
 
 With two sources, tap a name under the mode buttons ("A front", "B left") to mute that source.
 
-Your position stays as you switch presets. Turning on 8D switches positioning off, and the reverse.
+### Room layout
+
+The **Room** mode splits the mix into five parts and gives each its own dot:
+
+| Dot | Part | What it carries |
+|---|---|---|
+| A | Voice | The centre of the mix between 200 Hz and 5 kHz: lead voice and solo instruments |
+| B | Bass | Everything below 200 Hz: bass and kick drum |
+| C | Left | What sits on the left of the mix |
+| D | Right | What sits on the right of the mix |
+| E | Highs | The top end: cymbals, hi-hats and air |
+
+Drag each dot to where you want that part, and tap a name under the mode buttons to mute it.
+
+The parts are cut by stereo position and pitch range, not by recognising instruments, so they overlap: a guitar in the centre travels with the voice, and a singer's breathy top end travels with the highs. Bass is also hard for the ear to locate, so moving dot B changes less than moving the others.
+
+Your position stays as you switch presets. Turning on 8D switches positioning off, and the reverse. **Back** returns to the presets and faders.
+
+## 8D with other presets
+
+Tap **8D** in the top bar and it stays on while you switch presets, so you can spin Bass Boost, Slowed Reverb or anything else. Tap it again to stop.
 
 ## Limits
 

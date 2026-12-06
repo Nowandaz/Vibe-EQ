@@ -4,7 +4,7 @@
 //
 // source -> preamp -> vocal-cut crossover -> mid/side matrix -> 10-band EQ -> bass boost
 //        -> tape wobble -> drive (+ phantom bass) -> [dry | reverb | echo]
-//        -> bus (+ vinyl crackle) -> crossfeed -> [direct | 8D orbit | 360 place]
+//        -> bus (+ vinyl crackle) -> crossfeed -> [direct | 8D orbit | 360 place | room layout]
 //        -> leveller -> limiter -> analyser -> output
 (() => {
   const FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
@@ -32,7 +32,9 @@
     // 'ms' (A = centre, usually the voice; B = everything around it).
     // a / b are compass angles in degrees: 0 front, 90 right, 180 back, 270 left.
     // muteA / muteB silence one of the two sources.
-    place: { on: false, mode: 'mix', a: 0, b: 270, muteA: false, muteB: false },
+    // 'room' splits the mix into five parts (voice, bass, left, right, highs):
+    // r holds their angles and rm their mute switches.
+    place: { on: false, mode: 'mix', a: 0, b: 270, muteA: false, muteB: false, r: [0, 180, 300, 60, 150], rm: [false, false, false, false, false] },
     smart: false,
     preset: 'flat',
   };
@@ -333,10 +335,43 @@
     placeOut.gain.value = 0;
     chain(srcA, panA, placeOut, comp);
     chain(srcB, panB, placeOut);
+    // Room layout: the mix cut into five parts by where they sit in the stereo
+    // picture and by pitch range, each with its own spot around the listener.
+    const blend = (l, r) => { // one mono signal made of some left and some right
+      const out = ctx.createGain();
+      out.gain.value = 0;
+      for (const [channel, amount] of [[0, l], [1, r]]) {
+        const g = ctx.createGain();
+        g.gain.value = amount;
+        pSplit.connect(g, channel);
+        g.connect(out);
+      }
+      return out;
+    };
+    const centre = blend(0.5, 0.5);
+    const leftOnly = blend(1, -0.5); // subtracting half the other side pushes the centre back
+    const rightOnly = blend(-0.5, 1);
+    const roomOut = ctx.createGain();
+    roomOut.gain.value = 1.3;
+    roomOut.connect(comp);
+    const part = (...path) => {
+      const level = ctx.createGain();
+      const pan = spot();
+      chain(...path, level, pan, roomOut);
+      return { level, pan };
+    };
+    const room = [
+      part(centre, biquad('highpass', 200), biquad('highpass', 200), biquad('lowpass', 5000), biquad('lowpass', 5000)), // voice
+      part(centre, biquad('lowpass', 200), biquad('lowpass', 200)), // bass
+      part(leftOnly, biquad('highpass', 200), biquad('highpass', 200)), // left
+      part(rightOnly, biquad('highpass', 200), biquad('highpass', 200)), // right
+      part(centre, biquad('highpass', 5000), biquad('highpass', 5000)), // highs
+    ];
+    const roomSrc = [centre, leftOnly, rightOnly];
     limiter.connect(analyser);
     analyser.connect(ctx.destination);
 
-    nodes = { bassShelf, bassPeak, aL, aR, bL, bR, panA, panB, placeOut, input, pre, ll, rr, lr, rl, vcOff, vcOn, lowKeep, highKeep, wowDepth, flutDepth, phantom, driveOut, cfL, cfR, cfLR, cfRL, comp, compOut, filters, shaper, dry, wet, echoWet, crackle, direct, orbitOut, sin, cos, analyser };
+    nodes = { room, roomSrc, bassShelf, bassPeak, aL, aR, bL, bR, panA, panB, placeOut, input, pre, ll, rr, lr, rl, vcOff, vcOn, lowKeep, highKeep, wowDepth, flutDepth, phantom, driveOut, cfL, cfR, cfLR, cfRL, comp, compOut, filters, shaper, dry, wet, echoWet, crackle, direct, orbitOut, sin, cos, analyser };
     setInterval(smartTick, 500);
     applyAudio();
   }
@@ -428,7 +463,17 @@
       aim(nodes.panA, place.a);
       aim(nodes.panB, place.b);
     }
-    set(nodes.placeOut.gain, place ? 1.4 : 0);
+    const roomOn = !!place && place.mode === 'room';
+    nodes.roomSrc.forEach((g) => set(g.gain, roomOn ? 1 : 0));
+    if (roomOn) {
+      const angles = Array.isArray(place.r) ? place.r : DEFAULTS.place.r;
+      const muted = Array.isArray(place.rm) ? place.rm : [];
+      nodes.room.forEach((p, i) => {
+        aim(p.pan, num(angles[i], DEFAULTS.place.r[i]));
+        set(p.level.gain, muted[i] ? 0 : 1);
+      });
+    }
+    set(nodes.placeOut.gain, place && !roomOn ? 1.4 : 0);
     const spin = on && state.spin && !place;
     const rate = clamp(num(state.spinRate, DEFAULTS.spinRate), 0.02, 2);
     set(nodes.sin.frequency, rate);

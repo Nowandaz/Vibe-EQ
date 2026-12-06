@@ -19,7 +19,8 @@ const DEFAULTS = {
   phantom: 0,
   crossfeed: 0,
   squash: 0,
-  place: { on: false, mode: 'mix', a: 0, b: 270, muteA: false, muteB: false },
+  place: { on: false, mode: 'mix', a: 0, b: 270, muteA: false, muteB: false, r: [0, 180, 300, 60, 150], rm: [false, false, false, false, false] },
+  spinKeep: false, // 8D was switched on by hand, so it stays on across presets
   smart: false,
   preset: 'flat',
 };
@@ -161,6 +162,13 @@ const allPresets = () => [...PRESETS, ...userPresets];
 const half = (v) => Math.round(v * 2) / 2;
 const viewGains = () => (state.smart && liveGains ? liveGains : state.gains);
 
+// A full copy of a place setting with anything missing filled in.
+function freshPlace(p) {
+  const d = DEFAULTS.place;
+  const src = p || {};
+  return { ...d, ...src, r: d.r.map((v, i) => (Array.isArray(src.r) && Number.isFinite(src.r[i]) ? src.r[i] : v)), rm: d.rm.map((v, i) => (Array.isArray(src.rm) ? !!src.rm[i] : v)) };
+}
+
 function save() {
   store.set({ state });
 }
@@ -168,9 +176,15 @@ function save() {
 function usePreset(p) {
   const { id, tab: _tab, name, user, tip, ...sound } = p;
   // where the sound is placed is your choice, not the preset's, so it carries over
-  const place = { ...DEFAULTS.place, ...state.place };
+  const place = freshPlace(state.place);
+  const keep = !!state.spinKeep; // 8D switched on with its button rides along with any preset
   if (sound.spin) place.on = false;
   state = { ...DEFAULTS, ...sound, gains: [...p.gains], place, enabled: state.enabled, preset: id };
+  state.spinKeep = false;
+  if (keep && !place.on) {
+    state.spin = true;
+    state.spinKeep = true;
+  }
   liveGains = null;
   save();
   render();
@@ -217,6 +231,15 @@ function renderPresets() {
     }
     box.append(b);
   }
+  cuePresets();
+}
+
+// Shows the "More" tab while there are presets below the visible rows.
+function cuePresets() {
+  const box = $('#presets');
+  const below = box.scrollHeight - box.clientHeight - box.scrollTop > 6;
+  box.classList.toggle('cut', below);
+  $('#more').hidden = !below;
 }
 
 function renderBands() {
@@ -290,13 +313,18 @@ function wire() {
   $('#bass').addEventListener('input', (e) => tweak(() => { state.bass = Number(e.target.value); }));
   $('#reverb').addEventListener('input', (e) => tweak(() => { state.reverb = Number(e.target.value); }));
   $('#speed').addEventListener('input', (e) => tweak(() => { state.speed = Number(e.target.value); }));
-  $('#spin').addEventListener('click', () => tweak(() => {
+  // 8D sits on top of whatever is selected, so the preset stays selected.
+  $('#spin').addEventListener('click', () => {
     state.spin = !state.spin;
+    state.spinKeep = state.spin;
     if (state.spin) state.place.on = false; // spinning and a fixed position cannot both apply
-  }));
+    save();
+    render();
+  });
   $('#reset').addEventListener('click', () => {
     tab = 'Tone';
-    state.place = { ...DEFAULTS.place };
+    state.place = freshPlace();
+    state.spinKeep = false;
     usePreset(PRESETS.find((p) => p.id === 'flat'));
   });
 
@@ -313,6 +341,8 @@ function wire() {
     save();
     render();
   };
+  $('#presets').addEventListener('scroll', cuePresets);
+  $('#more').addEventListener('click', () => { $('#presets').scrollBy(0, 102); });
   $('#reloadTab').addEventListener('click', () => {
     if (ext && tabId !== null) { link = 'wait'; chrome.tabs.reload(tabId); }
   });
@@ -323,14 +353,46 @@ function wire() {
 // ---------- 360 positioning ----------
 const DIRS = ['Front', 'Front right', 'Right', 'Back right', 'Back', 'Back left', 'Left', 'Front left'];
 const dirName = (deg) => DIRS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+// Room layout: the five parts the mix is split into, in engine order.
+const ROOM_PARTS = ['voice', 'bass', 'left', 'right', 'highs'];
+const ROOM_TIPS = [
+  'The centre of the mix: lead voice and solo instruments',
+  'Everything below 200 Hz: bass and kick drum',
+  'What sits on the left of the mix',
+  'What sits on the right of the mix',
+  'The top end: cymbals, hi-hats and air',
+];
 const MODE_HINT = {
   mix: () => 'Everything comes from ' + dirName(state.place.a).toLowerCase() + '.',
   lr: () => 'A is the left channel, B the right. Tap a name to mute it.',
   ms: () => 'A is the centre (the voice), B the rest. Tap a name to mute it.',
+  room: () => 'Drag each part to its spot. Tap a name to mute it.',
 };
 let placeOpen = false;
 let dragging = null;
 let placeTimer = null;
+
+// The dots on the pad for the current mode. Each has a letter, a name, and
+// ways to read and write its angle and mute switch in state.place.
+function sources() {
+  const p = state.place;
+  if (p.mode === 'room') {
+    return ROOM_PARTS.map((name, i) => ({
+      key: 'abcde'[i], name, tip: ROOM_TIPS[i],
+      get: () => p.r[i], set: (v) => { p.r[i] = v; },
+      muted: () => !!p.rm[i], toggle: () => { p.rm[i] = !p.rm[i]; },
+    }));
+  }
+  const two = p.mode !== 'mix';
+  return (two ? ['a', 'b'] : ['a']).map((key) => {
+    const flag = key === 'a' ? 'muteA' : 'muteB';
+    return {
+      key, name: null, tip: 'Silence source ' + key.toUpperCase(),
+      get: () => p[key], set: (v) => { p[key] = v; },
+      muted: () => two && !!p[flag], toggle: () => { p[flag] = !p[flag]; },
+    };
+  });
+}
 
 function savePlaceSoon() {
   if (placeTimer) return;
@@ -339,29 +401,32 @@ function savePlaceSoon() {
 
 function renderPlace() {
   const p = state.place;
+  const list = sources();
   $('#place').hidden = !placeOpen;
-  for (const id of ['#tabs', '#presets', '#bands']) $(id).hidden = placeOpen;
+  for (const id of ['#tabs', '.presets-wrap', '#bands']) $(id).hidden = placeOpen;
+  cuePresets();
   $('#placeBtn').setAttribute('aria-pressed', String(p.on));
   $('#placeOn').setAttribute('aria-pressed', String(p.on));
   $('#pad').classList.toggle('idle', !p.on);
   for (const b of document.querySelectorAll('#placeMode button')) b.classList.toggle('active', b.dataset.mode === p.mode);
-  for (const key of ['a', 'b']) {
-    const dot = $('.dot.' + key);
-    const r = (p[key] * Math.PI) / 180;
+
+  const mutes = document.querySelectorAll('#placeMutes button');
+  document.querySelectorAll('#pad .dot').forEach((dot, i) => {
+    const s = list[i];
+    dot.hidden = !s;
+    mutes[i].hidden = !s;
+    if (!s) return;
+    const r = (s.get() * Math.PI) / 180;
     dot.style.left = 50 + 41 * Math.sin(r) + '%';
     dot.style.top = 50 - 41 * Math.cos(r) + '%';
-    dot.title = dirName(p[key]);
-  }
-  $('.dot.b').hidden = p.mode === 'mix';
-  const two = p.mode !== 'mix';
-  $('#placeMutes').hidden = !two || !p.on;
-  for (const b of document.querySelectorAll('#placeMutes button')) {
-    const key = b.dataset.key === 'muteA' ? 'a' : 'b';
-    const muted = two && !!p[b.dataset.key];
-    b.setAttribute('aria-pressed', String(muted));
-    b.textContent = key.toUpperCase() + ' ' + (muted ? 'muted' : dirName(p[key]).toLowerCase());
-    $('.dot.' + key).classList.toggle('muted', muted);
-  }
+    dot.title = (s.name ? s.name[0].toUpperCase() + s.name.slice(1) + ': ' : '') + dirName(s.get()).toLowerCase();
+    dot.classList.toggle('muted', s.muted());
+    mutes[i].title = s.tip;
+    mutes[i].setAttribute('aria-pressed', String(s.muted()));
+    const label = s.name || (s.muted() ? 'muted' : dirName(s.get()).toLowerCase());
+    mutes[i].textContent = s.key.toUpperCase() + ' ' + label;
+  });
+  $('#placeMutes').hidden = list.length < 2 || !p.on;
   $('#placeHint').textContent = p.on ? MODE_HINT[p.mode]() : 'Drag a dot to choose where the sound comes from.';
 }
 
@@ -373,9 +438,12 @@ function wirePlace() {
     return (Math.round(deg / 5) * 5 + 360) % 360;
   };
   const move = (e) => {
-    state.place[dragging] = angleAt(e);
+    const s = sources().find((x) => x.key === dragging);
+    if (!s) return;
+    s.set(angleAt(e));
     state.place.on = true;
     state.spin = false;
+    state.spinKeep = false;
     renderPlace();
     $('#spin').setAttribute('aria-pressed', 'false');
     savePlaceSoon();
@@ -383,11 +451,10 @@ function wirePlace() {
   pad.addEventListener('pointerdown', (e) => {
     const dot = e.target.closest('.dot');
     if (dot) dragging = dot.dataset.key;
-    else if (state.place.mode === 'mix') dragging = 'a';
-    else { // grab whichever dot is nearer to where the pad was pressed
+    else { // grab whichever dot is nearest to where the pad was pressed
       const at = angleAt(e);
-      const gap = (k) => Math.abs(((state.place[k] - at + 540) % 360) - 180);
-      dragging = gap('a') <= gap('b') ? 'a' : 'b';
+      const gap = (s) => Math.abs(((s.get() - at + 540) % 360) - 180);
+      dragging = sources().reduce((best, s) => (gap(s) < gap(best) ? s : best)).key;
     }
     pad.setPointerCapture(e.pointerId);
     move(e);
@@ -395,26 +462,29 @@ function wirePlace() {
   pad.addEventListener('pointermove', (e) => { if (dragging) move(e); });
   for (const type of ['pointerup', 'pointercancel']) pad.addEventListener(type, () => { dragging = null; save(); });
 
-  $('#placeBtn').addEventListener('click', () => { placeOpen = true; renderPlace(); });
-  $('#placeDone').addEventListener('click', () => { placeOpen = false; renderPlace(); });
+  $('#placeBtn').addEventListener('click', () => { placeOpen = !placeOpen; renderPlace(); });
+  $('#placeBack').addEventListener('click', () => { placeOpen = false; renderPlace(); });
   $('#placeOn').addEventListener('click', () => {
     state.place.on = !state.place.on;
-    if (state.place.on) state.spin = false;
+    if (state.place.on) { state.spin = false; state.spinKeep = false; }
     save();
     render();
   });
-  for (const b of document.querySelectorAll('#placeMutes button')) {
+  document.querySelectorAll('#placeMutes button').forEach((b, i) => {
     b.addEventListener('click', () => {
-      state.place[b.dataset.key] = !state.place[b.dataset.key];
+      const s = sources()[i];
+      if (!s) return;
+      s.toggle();
       save();
       render();
     });
-  }
+  });
   for (const b of document.querySelectorAll('#placeMode button')) {
     b.addEventListener('click', () => {
       state.place.mode = b.dataset.mode;
       state.place.on = true;
       state.spin = false;
+      state.spinKeep = false;
       save();
       render();
     });
@@ -529,6 +599,7 @@ function draw(now) {
   wirePlace();
   const saved = await store.get(['state', 'userPresets']);
   state = { ...DEFAULTS, ...saved.state };
+  state.place = freshPlace(state.place);
   state.gains = [...state.gains];
   state.place = { ...DEFAULTS.place, ...state.place };
   userPresets = (saved.userPresets || []).map((p) => ({ ...p, tab: 'Saved', name: p.name.replace(/^⭐ /, '') }));

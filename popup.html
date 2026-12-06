@@ -22,30 +22,40 @@
   </div>
 
   <nav id="tabs" class="tabs"></nav>
-  <section id="presets" class="presets"></section>
+  <div class="presets-wrap">
+    <section id="presets" class="presets"></section>
+    <button id="more" class="more" title="Scroll for more presets" hidden>More &#9662;</button>
+  </div>
 
   <section id="bands" class="bands"></section>
 
   <section id="place" class="place" hidden>
     <div class="place-head">
+      <button id="placeBack" class="text-btn back" title="Back to the presets and faders">&#8249; Back</button>
       <span class="cap">Position</span>
       <button id="placeOn" class="power" title="Turn positioning on or off" aria-pressed="false"><span></span></button>
-      <button id="placeDone" class="text-btn">Done</button>
     </div>
     <div id="pad" class="pad">
       <i class="ring"></i><i class="head"></i>
       <small class="n">Front</small><small class="s">Back</small><small class="w">Left</small><small class="e">Right</small>
       <button class="dot a" data-key="a">A</button>
       <button class="dot b" data-key="b">B</button>
+      <button class="dot c" data-key="c">C</button>
+      <button class="dot d" data-key="d">D</button>
+      <button class="dot e" data-key="e">E</button>
     </div>
     <div id="placeMode" class="seg">
-      <button data-mode="mix" title="The whole sound comes from one spot">One source</button>
+      <button data-mode="mix" title="The whole sound comes from one spot">One</button>
       <button data-mode="lr" title="Left and right channels become two separate spots">Left · Right</button>
       <button data-mode="ms" title="The centre of the mix and the rest become two separate spots">Voice · Band</button>
+      <button data-mode="room" title="Voice, bass, left, right and highs each get their own spot">Room</button>
     </div>
     <div id="placeMutes" class="mutes">
-      <button class="text-btn" data-key="muteA" aria-pressed="false" title="Silence source A"></button>
-      <button class="text-btn" data-key="muteB" aria-pressed="false" title="Silence source B"></button>
+      <button class="text-btn" aria-pressed="false"></button>
+      <button class="text-btn" aria-pressed="false"></button>
+      <button class="text-btn" aria-pressed="false"></button>
+      <button class="text-btn" aria-pressed="false"></button>
+      <button class="text-btn" aria-pressed="false"></button>
     </div>
     <p id="placeHint" class="hint"></p>
   </section>
